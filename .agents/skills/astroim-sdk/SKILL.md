@@ -13,7 +13,7 @@ Follow these non-negotiable production rules whenever writing or reviewing Astro
   2. If `./vendor/astroim-sdk-1.1.5.tgz` exists (air-gapped / private cloud delivery), run:
      `pnpm add ./vendor/astroim-sdk-1.1.5.tgz`
   3. Otherwise (public internet), install the self-contained single-package release directly from GitHub Releases (no separate `@astro/proto` package or `.npmrc` required):
-     `pnpm add https://github.com/AstroTalk2026/astroim-sdk/releases/download/v1.1.5/astroim-sdk-1.1.5.tgz`
+     `pnpm add https://github.com/astro-im/astroim-sdk/releases/download/v1.1.5/astroim-sdk-1.1.5.tgz`
   4. **ANTI-MISINSTALL**: Never install `@astro/sdk` from public `npmjs.com` (`@astro/*` on public npmjs belongs to the unrelated Astro web framework). If an existing enterprise repo already uses `@astro/sdk` via a private `.npmrc`, keep its `<PKG>` import prefix consistent with `package.json`; otherwise use `@astroim/sdk`.
 - **Platform factories only** (`<PKG>` = `@astroim/sdk`, or `@astro/sdk` in legacy private-registry repos):
   - Browser app shell: `import { createClient } from "<PKG>/browser"`
@@ -43,6 +43,6 @@ Follow these non-negotiable production rules whenever writing or reviewing Astro
 - **Encrypted chat images (`AES-256-GCM`)**: Never render encrypted chat attachment URLs directly in `<img src>`. Upload via `client.attachment.uploadFile(..., { scene: "message", encrypt: true, ... })` or `client.cmch.sendImage(...)`; render by decrypting to a `blob:` URL via `client.attachment.downloadChatAttachment(...)`. Format conversation previews as localized `[图片]` / `[Image]`, never raw filenames.
 
 ## 5. Deep Reference Specs
-- Web / Node / RN (`@astroim/sdk`): https://astroim.olmec.uk/ai/web-sdk.md
-- Flutter / Native C ABI (`im_net_sdk`): https://astroim.olmec.uk/ai/native-flutter.md
-- Java Admin / Server (`astroim-admin-sdk`): https://astroim.olmec.uk/ai/server-admin.md
+- Web / Node / RN (`@astroim/sdk`): https://astro-talk.org/ai/web-sdk.md
+- Flutter / Native C ABI (`im_net_sdk`): https://astro-talk.org/ai/native-flutter.md
+- Java Admin / Server (`astroim-admin-sdk`): https://astro-talk.org/ai/server-admin.md

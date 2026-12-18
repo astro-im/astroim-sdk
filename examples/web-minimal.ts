@@ -2,7 +2,7 @@
  * AstroIM (@astroim/sdk v1.1.5) Minimal Browser Integration Example
  *
  * Install:
- *   pnpm add https://github.com/AstroTalk2026/astroim-sdk/releases/download/v1.1.5/astroim-sdk-1.1.5.tgz
+ *   pnpm add https://github.com/astro-im/astroim-sdk/releases/download/v1.1.5/astroim-sdk-1.1.5.tgz
  */
 import { createClient, type IMClient } from "@astroim/sdk/browser";
 
