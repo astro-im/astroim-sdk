@@ -1,27 +1,55 @@
 /**
- * AstroIM (@astroim/sdk v1.1.5) Minimal Browser Integration Example
+ * AstroIM (@astroim/sdk v1.1.5) Two-Stage Lazy-Loaded Browser Integration Example
+ *
+ * CRITICAL BUNDLE RULE:
+ *   Keep top-level imports strictly `import type` (zero bytes in initial HTML bundle).
+ *   Load `@astroim/sdk/browser/auth` and `@astroim/sdk/browser` via dynamic `await import()`
+ *   and transfer the live authenticated socket with `auth.detachForHandoff()`.
  *
  * Install:
  *   pnpm add https://github.com/astro-im/astroim-sdk/releases/download/v1.1.5/astroim-sdk-1.1.5.tgz
  */
-import { createClient, type IMClient } from "@astroim/sdk/browser";
+import type { IMClient } from "@astroim/sdk/browser";
+import type { AuthClient, AuthSessionHandoff, IMConfigInit } from "@astroim/sdk/browser/auth";
 
-export function createAstroImSession() {
-  const client: IMClient = createClient(
-    {
-      appId: process.env.NEXT_PUBLIC_IM_APP_ID!,
-      clientSecret: process.env.NEXT_PUBLIC_IM_CLIENT_SECRET!,
-      navigation: {
-        sources: [
-          { type: "http", url: process.env.NEXT_PUBLIC_IM_NAV_HTTP_URLS! },
-          { type: "ws", url: process.env.NEXT_PUBLIC_IM_NAV_WS_URLS! },
-        ],
-      },
+export function getBaseImConfig(): IMConfigInit {
+  return {
+    appId: process.env.NEXT_PUBLIC_IM_APP_ID!,
+    clientSecret: process.env.NEXT_PUBLIC_IM_CLIENT_SECRET!,
+    navigation: {
+      sources: [
+        { type: "http", url: process.env.NEXT_PUBLIC_IM_NAV_HTTP_URLS! },
+        { type: "ws", url: process.env.NEXT_PUBLIC_IM_NAV_WS_URLS! },
+      ],
     },
-    { logLevel: "warn" },
-  );
+  };
+}
 
-  // 1. Register real-time listeners BEFORE calling connect() (Zero Polling)
+/** Stage 1 (Login page): lazy-load lightweight AuthClient after first paint */
+export async function connectAuthSession() {
+  const { createAuthClient } = await import("@astroim/sdk/browser/auth");
+  const auth: AuthClient = createAuthClient(getBaseImConfig(), { logLevel: "warn" });
+  const unwatchConnection = auth.connection.watch((snapshot) => {
+    console.log("Auth connection availability:", snapshot.availability);
+  });
+
+  await auth.connect();
+  return {
+    auth,
+    async loginAndDetach(accountId: string, password: string): Promise<AuthSessionHandoff> {
+      await auth.user.login(accountId, password);
+      unwatchConnection();
+      // Detaches live WebSocket + authenticated local session without closing transport
+      return auth.detachForHandoff();
+    },
+    dispose() {
+      unwatchConnection();
+      auth.dispose();
+    },
+  };
+}
+
+function bindRealtimeListeners(client: IMClient) {
   const onError = (err: unknown) => console.warn("[AstroIM]", err);
   client.on("error", onError);
 
@@ -47,13 +75,6 @@ export function createAstroImSession() {
 
   return {
     client,
-    async login(accountId: string, password: string) {
-      await client.connect();
-      const res = await client.user.login(accountId, password);
-      const conversations = await client.listConversations();
-      // External primary key is strictly the 8-char res.userId (never accountId)
-      return { userId: res.userId, conversations };
-    },
     async sendDirectText(peerUserId: string, conversationId: string, content: string) {
       return client.message.sendTextMessage({
         to: peerUserId,
@@ -70,4 +91,30 @@ export function createAstroImSession() {
       client.dispose();
     },
   };
+}
+
+/** Stage 2A (Post-login): lazy-load full IMClient and adopt live AuthClient socket with zero reconnect */
+export async function adoptAuthenticatedSession(handoff: AuthSessionHandoff) {
+  const { createClient } = await import("@astroim/sdk/browser");
+  const client = createClient(
+    { ...getBaseImConfig(), serverUrl: handoff.serverUrl },
+    { handoff, logLevel: "warn" },
+  );
+  const session = bindRealtimeListeners(client);
+  // External primary key is strictly the 8-char userId (never accountId)
+  const userId = handoff.session.user.userId;
+  await client.openUserStore(userId);
+  const conversations = await client.listConversations();
+  return { ...session, userId, conversations };
+}
+
+/** Stage 2B (Page reload with persisted session): render shell skeleton first, then lazy-load & smartLogin */
+export async function restorePersistedSession() {
+  const { createClient } = await import("@astroim/sdk/browser");
+  const client = createClient(getBaseImConfig(), { logLevel: "warn" });
+  const session = bindRealtimeListeners(client); // Register listeners BEFORE connect()
+  await client.connect();
+  const res = await client.user.smartLogin();
+  const conversations = await client.listConversations();
+  return { ...session, userId: res.userId, conversations };
 }

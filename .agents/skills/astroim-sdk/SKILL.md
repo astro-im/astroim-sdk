@@ -1,6 +1,6 @@
 ---
 name: astroim-sdk-integration
-description: Integrate AstroIM (星轨IM) instant messaging SDKs (@astroim/sdk v1.1.5 for Web/Node/RN, im_net_sdk for Flutter/Native, astroim-admin-sdk for Java Admin) with production zero-polling and security guardrails. Use whenever adding chat, DMs, groups, communities, encrypted attachments, or IM admin APIs.
+description: Integrate AstroIM (星轨IM) instant messaging SDKs (@astroim/sdk v1.1.5 for Web/Node/RN, im_net_sdk for Flutter/Native, astroim-admin-sdk for Java Admin) with zero-first-paint-blocking dynamic imports, zero-polling, and security guardrails. Use whenever adding chat, DMs, groups, communities, encrypted attachments, or IM admin APIs.
 ---
 
 # AstroIM (星轨IM) SDK Integration Skill
@@ -8,19 +8,22 @@ description: Integrate AstroIM (星轨IM) instant messaging SDKs (@astroim/sdk v
 Follow these non-negotiable production rules whenever writing or reviewing AstroIM integration code:
 
 ## 1. Package Acquisition & Entry Points (v1.1.5)
-- **Install / Detect SDK source**:
-  1. Check `package.json` and `./vendor/*.tgz` first.
-  2. If `./vendor/astroim-sdk-1.1.5.tgz` exists (air-gapped / private cloud delivery), run:
+- **Install / Detect SDK source (BEFORE writing imports)**:
+  1. Inspect `package.json` and `./vendor/*.tgz` first.
+  2. If `./vendor/astroim-sdk-1.1.5.tgz` exists (air-gapped / private cloud), run:
      `pnpm add ./vendor/astroim-sdk-1.1.5.tgz`
-  3. Otherwise (public internet), install the self-contained single-package release directly from GitHub Releases (no separate `@astro/proto` package or `.npmrc` required):
+  3. Otherwise (public internet), install the self-contained single-package `@astroim/sdk` directly from Official GitHub Releases (no separate `@astro/proto` or private `.npmrc` needed):
      `pnpm add https://github.com/astro-im/astroim-sdk/releases/download/v1.1.5/astroim-sdk-1.1.5.tgz`
-  4. **ANTI-MISINSTALL**: Never install `@astro/sdk` from public `npmjs.com` (`@astro/*` on public npmjs belongs to the unrelated Astro web framework). If an existing enterprise repo already uses `@astro/sdk` via a private `.npmrc`, keep its `<PKG>` import prefix consistent with `package.json`; otherwise use `@astroim/sdk`.
-- **Platform factories only** (`<PKG>` = `@astroim/sdk`, or `@astro/sdk` in legacy private-registry repos):
-  - Browser app shell: `import { createClient } from "<PKG>/browser"`
-  - Browser lightweight login page: `import { createAuthClient } from "<PKG>/browser/auth"` (use `auth.detachForHandoff()` into `createClient(cfg, { handoff, logLevel: "warn" })`)
+     *(Mainland China mirror if GitHub is slow: `pnpm add https://cn.astro-talk.org/releases/v1.1.5/astroim-sdk-1.1.5.tgz`)*
+  4. **ANTI-MISINSTALL**: On public `npmjs.com`, `@astro/*` belongs to the unrelated Astro web framework—**NEVER** run `npm/pnpm add @astro/sdk` against public `npmjs.com`.
+- **Platform factories & Web zero-first-paint-blocking rule** (`<PKG>` = `@astroim/sdk`, or `@astro/sdk` in legacy private-registry repos):
+  - **CRITICAL (Browser / Next.js / Vite bundle splitting)**: Because `<PKG>` inlines compiled & obfuscated protocol tables with module-init IIFEs, **NEVER** place a top-level static value `import { ... } from "<PKG>/browser"` or `"<PKG>/browser/auth"` (not even for `ErrorCodes` / `ConversationType` enums!) in `layout.tsx`, `App.tsx`, global `SessionProvider`, login pages, or synchronous shared modules—doing so pulls MBs of SDK runtime into the initial HTML blocking bundle. Use `import type` ONLY at top level, and load runtime factories via **two-stage dynamic `await import()`**:
+    1. Unauthenticated / Login stage: `const { createAuthClient } = await import("<PKG>/browser/auth")` → `connect()` + `user.login()` → `const handoff = auth.detachForHandoff()`.
+    2. Authenticated shell handoff / restore: `const { createClient } = await import("<PKG>/browser")` → pass `{ handoff, logLevel: "warn" }` (and `await client.openUserStore(handoff.session.user.userId)` before `listConversations()`), or for persisted-session reload render shell skeleton first and run `connect()` + `user.smartLogin()` asynchronously.
   - Node.js: `import { createClient } from "<PKG>/node"`
   - React Native: `import { createClient } from "<PKG>/react-native"`
   - **NEVER** call `new IMClient(config)` from root `<PKG>` without a platform runtime.
+- **Web static CDN & asset separation**: Serve hashed static chunks (`/_next/static/*`, `/assets/*`) with `Brotli/Gzip` + `Cache-Control: public, max-age=31536000, immutable` via an isolated static CDN/OSS origin (`assetPrefix` / `base` with CORS) rather than a 1Mbps app server; keep HTML `no-cache`, and **NEVER** proxy `/im` or `/nav-ws` WebSocket gateways through a plain static CDN that breaks WebSockets or overwrites client real IPs with CDN edge node IPs.
 - Pass `{ logLevel: "warn" }` in browser/Next.js apps so recoverable transient reconnects do not trigger full-screen dev error overlays.
 - Read `appId`, `clientSecret`, and `navigation.sources` (or `serverUrl`) from environment variables. **NEVER** hardcode secrets, tokens, or `serverSecret` in source files or test fixtures.
 - **Crypto terminology boundary**: Transport hop encryption (TLS / ECDH frame encryption) and chat attachment `AES-256-GCM` encryption are **NOT** End-to-End Encryption (Double Ratchet E2EE is a separate module). Never mislabel them in UI or comments.
@@ -43,6 +46,6 @@ Follow these non-negotiable production rules whenever writing or reviewing Astro
 - **Encrypted chat images (`AES-256-GCM`)**: Never render encrypted chat attachment URLs directly in `<img src>`. Upload via `client.attachment.uploadFile(..., { scene: "message", encrypt: true, ... })` or `client.cmch.sendImage(...)`; render by decrypting to a `blob:` URL via `client.attachment.downloadChatAttachment(...)`. Format conversation previews as localized `[图片]` / `[Image]`, never raw filenames.
 
 ## 5. Deep Reference Specs
-- Web / Node / RN (`@astroim/sdk`): https://astro-talk.org/ai/web-sdk.md
+- Web / Node / RN (`@astroim/sdk` / `@astro/sdk`): https://astro-talk.org/ai/web-sdk.md (Mainland China: https://cn.astro-talk.org/ai/web-sdk.md)
 - Flutter / Native C ABI (`im_net_sdk`): https://astro-talk.org/ai/native-flutter.md
-- Java Admin / Server (`astroim-admin-sdk`): https://astro-talk.org/ai/server-admin.md
+- Java Admin / Server (`astroim-admin-sdk` / `astro:im-sdk`): https://astro-talk.org/ai/server-admin.md
